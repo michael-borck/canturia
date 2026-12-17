@@ -103,6 +103,7 @@ uv run --no-sync canturia "[Verse]\nMorning light" -g folk -t 10 -o /tmp/x.mp3 \
   gave none: HeartMuLa would cut the song off there.
 - Those engines get `lyrics_length` (topic mode, web only): an outline in
   `LYRICS_LENGTHS` with line and section counts, no seconds.
+  HeartMuLa barely follows it (4 lines gave 129 s); the page says so.
 - `engine` (config, `--engine`, web menu) is separate from `model` (an ACE-Step
   DiT). Both travel in the `model` field, so combining them is an error.
 - `acestep` is sent as *no* `model`, so bare ACE-Step servers keep working.

@@ -380,7 +380,7 @@ def test_lyrics_length_reaches_the_lyricist_only(
     generate("topic", "rain", settings(), engine="yue2", lyrics_length="long")
     assert "exactly 14 lyric lines" in prompts[0]
     assert "audio_duration" not in server.submitted[0]
-    # Two minutes of HeartMuLa takes about 16 minutes.
+    # HeartMuLa takes minutes per song, plus loading and any queue.
     assert clients[0].timeout == 3600
 
 

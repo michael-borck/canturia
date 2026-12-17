@@ -439,11 +439,11 @@
     <p>A plain ACE-Step server has one engine, so there is nothing to choose. A
     Batuta song gateway adds others, and an <strong>Engine</strong> menu appears
     with each one's notes and licence. Controls an engine cannot use are hidden
-    or greyed out. A YuE2 or HeartMuLa song ends when its lyrics do, so
+    or greyed out. YuE2 and HeartMuLa choose their own length, so
     <strong>Lyrics length</strong> replaces Length for a topic: it sets how much
-    the lyricist writes, and the song length is approximate. Long songs take a
-    while, above all with HeartMuLa, where two minutes of song can take more than
-    15 minutes to make. The Stable Audio engines make instrumentals only:
+    the lyricist writes, and the song length is approximate. YuE2 follows it
+    fairly well. HeartMuLa songs often run 2 to 4 minutes whatever you choose,
+    and take about 4 to 7 minutes to make. The Stable Audio engines make instrumentals only:
     describe the music instead of writing lyrics, and use Small for drafts and
     Medium for finals. A cold engine takes 30&ndash;90 seconds to load, and the
     card shows what the server is doing meanwhile.</p>
@@ -811,17 +811,24 @@ function nearestLyricsLength(seconds) {
   )?.key || "short";
 }
 
-// Seconds of work per second of song, from one test song each (December 2026:
-// YuE2 39 s in 57 s, HeartMuLa 30 s in 245 s). Engines not listed get no estimate.
-const WORK_PER_SECOND = { yue2: 57 / 39, heartmula: 245 / 30 };
+// Minutes to make a song, and anything unusual about its length, measured on an
+// RTX 4060 Ti in December 2026. Engines not listed get no estimate.
+const ENGINE_TIMING = {
+  yue2: { minutes: { short: "1", medium: "2", long: "3" } },
+  heartmula: {
+    minutes: { short: "4 to 7", medium: "4 to 7", long: "4 to 7" },
+    note: "HeartMuLa often runs longer: test songs ran 2 to 4 minutes, even from Short lyrics.",
+  },
+};
 
 function waitEstimate() {
-  const rate = WORK_PER_SECOND[selectedEngine()?.id];
-  const length = selectedLyricsLength();
-  if (!rate || !length) return "";
-  const minutes = Math.max(1, Math.round((rate * length.seconds) / 60));
-  return `Rough wait with ${engineLabel()}: ${minutes} min, ` +
-    "plus loading if the engine is cold.";
+  const timing = ENGINE_TIMING[selectedEngine()?.id];
+  if (!timing) return "";
+  return [
+    timing.note,
+    `Rough wait: ${timing.minutes[state.lyricsLength]} min, ` +
+      "plus loading if the engine is cold.",
+  ].filter(Boolean).join(" ");
 }
 
 function updateLyricsLength() {
@@ -833,7 +840,7 @@ function updateLyricsLength() {
     chip.setAttribute("aria-pressed", active ? "true" : "false");
   }
   $("lyrics-length-note").textContent = [
-    "Approximate: the song ends when the lyrics do.",
+    "Approximate: this sets how much the lyricist writes.",
     state.lyricist === "acestep" &&
       "ACE-Step's own lyricist ignores this; pick another to set the length.",
     waitEstimate(),

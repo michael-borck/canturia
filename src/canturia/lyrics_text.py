@@ -18,7 +18,7 @@ SYSTEM_PROMPT = (
 
 @dataclass(frozen=True)
 class LyricsLength:
-    """How much to write for an engine whose songs end when the lyrics do."""
+    """How much to write for an engine that chooses its own song length."""
 
     label: str
     #: Roughly how long the song comes out; shown to people, never sent.

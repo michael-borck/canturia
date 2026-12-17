@@ -64,7 +64,7 @@ Point `base_url` at either kind of server; both speak the ACE-Step 1.5 REST API:
 |---|---|---|---|---|
 | ACE-Step 1.5 | `acestep` *(default)* | songs, instrumentals | exact | fast |
 | YuE2 3B | `yue2` | songs | follows the lyrics | about the song's length, plus 20 s |
-| HeartMuLa 3B | `heartmula` | songs | follows the lyrics; `-t` is a maximum | 4–5 min for 30 s of song |
+| HeartMuLa 3B | `heartmula` | songs | its own, often 2–4 min; `-t` is a maximum | about 4–7 min per song |
 | Stable Audio 3 Medium | `stable-audio` | instrumentals | exact, 10–380 s | about 1 s per 30 s |
 | Stable Audio 3 Small | `stable-audio-fast` | instrumentals, for drafts | exact, 10–120 s | about 0.5 s per 30 s |
 
@@ -86,12 +86,11 @@ unsupported, you see the gateway's own explanation. Check the licence shown for
 each engine before you publish a song: YuE2's weights, for example, are
 CC-BY-NC-4.0.
 
-YuE2 and HeartMuLa songs end when their lyrics do. For a topic, the web UI swaps
-Length for **Lyrics length**: Short (~30 s), Medium (~1 min) or Long (~2 min).
-It sets how many lines the lyricist writes, so the song length is approximate.
-The page shows a rough wait: two minutes of HeartMuLa song can take more than 15
-minutes to make. Your own lyrics already set the length, so the control is not
-shown for them.
+YuE2 and HeartMuLa choose their own length. For a topic, the web UI swaps Length
+for **Lyrics length**: Short (~30 s), Medium (~1 min) or Long (~2 min). It sets
+how many lines the lyricist writes, so the song length is approximate. YuE2
+follows it fairly well (Long gave 2:23). HeartMuLa does not: test songs ran 2 to
+4 minutes, even from Short lyrics. The control is not shown for your own lyrics.
 
 A cold engine takes about 30–90 seconds to load. Engines other than ACE-Step get
 a timeout of at least 3600 seconds, unless you pass `--timeout`. While you wait,

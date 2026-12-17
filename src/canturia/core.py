@@ -30,7 +30,7 @@ DURATION_MIN = 10.0
 DURATION_MAX = 600.0
 
 #: Minimum wait for engines other than ACE-Step: they load cold and sing slowly
-#: (HeartMuLa needs 4-5 minutes for 30 seconds of song).
+#: (HeartMuLa takes about 4-7 minutes a song), perhaps behind others in a queue.
 SLOW_ENGINE_TIMEOUT = 3600.0
 
 #: Genre key -> (display label, base style prompt).

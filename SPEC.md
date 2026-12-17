@@ -233,8 +233,14 @@ UI hides the engine menu.
   line in about 8.6 s, breaks included), and never adds
   `audio_duration`. The choice nearest the configured `duration` is preselected.
   The ACE-Step lyricist ignores it, and the page says so.
-- The page shows a rough wait for `yue2` and `heartmula`, scaled from one test
-  song each (39 s in 57 s, and 30 s in 245 s).
+- The page shows a rough wait for `yue2` and `heartmula`, measured on an RTX 4060
+  Ti, and says that HeartMuLa barely follows the lyrics length:
+
+  | Engine | Lines | Song | Time to make |
+  |---|---|---|---|
+  | YuE2 | 6 / 12 / 24 | 85 / 143 / 211 s | 99 / 153 / 230 s |
+  | HeartMuLa | 4 / 14 / 24 | 129 / 229 / 172 s | 229 / 328 / 365 s |
+
 - `max_duration`, when present, caps the Length control.
 - `attribution`, when not empty, is shown by the engine menu, on every track the
   engine made, and by the CLI. The engine id (`metas.engine` when the server
