@@ -20,6 +20,7 @@ from canturia.lyricists.base import (
 from canturia.providers import (
     DEFAULT_ENGINE,
     AceStepClient,
+    Engine,
     OllamaClient,
     OllamaError,
     SongRequest,
@@ -227,6 +228,11 @@ def client_from_settings(settings: dict[str, Any]) -> AceStepClient:
 def health(settings: dict[str, Any]) -> dict[str, Any]:
     """Ask the configured server for its health/readiness payload."""
     return client_from_settings(settings).health()
+
+
+def song_engines(settings: dict[str, Any]) -> list[Engine]:
+    """List the server's song engines; empty for a bare ACE-Step server."""
+    return client_from_settings(settings).engines()
 
 
 def ollama_status(settings: dict[str, Any]) -> dict[str, Any]:

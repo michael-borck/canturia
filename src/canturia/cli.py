@@ -33,11 +33,12 @@ from canturia.core import (
     health,
     lyricist_choices,
     save_song,
+    song_engines,
 )
 from canturia.core import lyrics as lyrics_only
 from canturia.library import list_songs
 from canturia.lyricists import LyricistError
-from canturia.providers import AceStepError, OllamaError
+from canturia.providers import DEFAULT_ENGINE, AceStepError, Engine, OllamaError
 
 console = Console()
 # Server errors are shown as they are, so square brackets are not markup here.
@@ -863,6 +864,20 @@ def compare(
         raise typer.Exit(code=1) from None
 
 
+def _engine_detail(engine: Engine) -> str:
+    """One line on a song engine: name, state, limits, required credit."""
+    parts = [engine.label, "loaded" if engine.loaded else "not loaded"]
+    if not engine.supports("lyrics"):
+        parts.append("instrumental only")
+    if not engine.supports("duration"):
+        parts.append("sets its own length")
+    elif engine.max_duration:
+        parts.append(f"up to {engine.max_duration:g} s")
+    if engine.attribution:
+        parts.append(engine.attribution)
+    return " · ".join(parts)
+
+
 def health_cmd(
     config: str | None = typer.Option(
         None, "--config", "-c", help="Config file (default: ./canturia.yaml).",
@@ -885,7 +900,7 @@ def health_cmd(
         show_default=False,
     ),
 ) -> None:
-    """Show the configured server's model and lyrics-writer status."""
+    """Show the server's model, song engines and lyrics-writer status."""
     try:
         cfg = _connection_options(
             base_url=base_url,
@@ -897,6 +912,14 @@ def health_cmd(
         settings = resolve_settings(cfg)
         data = health(settings)
         choices = lyricist_choices(settings)
+        engines: list[Engine] = []
+        engines_error = ""
+        try:
+            engines = song_engines(settings)
+        except (AceStepError, ValueError) as e:
+            # The rest of the report is still worth showing.
+            engines_error = str(e)
+        engine = str(settings.get("engine") or DEFAULT_ENGINE)
         model = data.get("loaded_model") or "—"
         loaded = "loaded" if data.get("models_initialized") else "not loaded"
         selected = str(settings.get("lyricist") or "ollama")
@@ -904,6 +927,10 @@ def health_cmd(
         table.add_row("Server", str(settings["base_url"]))
         table.add_row("Status", str(data.get("status") or "unknown"))
         table.add_row("Model", f"{model} ({loaded})")
+        if engines or engine != DEFAULT_ENGINE:
+            table.add_row("Default engine", escape(engine))
+        for item in engines:
+            table.add_row(f"  {escape(item.id)}", escape(_engine_detail(item)))
         table.add_row("Default lyricist", selected)
         for choice in choices:
             status = "on" if choice["available"] else "off"
@@ -914,6 +941,16 @@ def health_cmd(
             "on" if data.get("llm_initialized") else "off",
         )
         console.print(table)
+        if engines_error:
+            console.print(
+                "[yellow]Could not list the song engines: "
+                f"{escape(engines_error)}[/yellow]"
+            )
+        elif engine != DEFAULT_ENGINE and engine not in [e.id for e in engines]:
+            console.print(
+                f"[yellow]The default engine ({escape(engine)}) is not on this "
+                "server.[/yellow]"
+            )
         chosen = next(
             (choice for choice in choices if choice["name"] == selected), None
         )

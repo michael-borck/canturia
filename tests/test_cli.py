@@ -215,9 +215,11 @@ def test_health_output(monkeypatch: pytest.MonkeyPatch) -> None:
             },
         ],
     )
+    monkeypatch.setattr("canturia.cli.song_engines", lambda settings: [])
     result = runner.invoke(app, ["health", "--base-url", "http://ace"])
     assert result.exit_code == 0
     assert "acestep-v15-turbo" in result.output
+    assert "Default engine" not in result.output
     assert "Ollama (local)" in result.output
     assert "qwen3.5:4b" in result.output
 

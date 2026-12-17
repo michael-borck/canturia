@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from rich.console import Console
 from typer.testing import CliRunner
 
 from canturia.cli import app as cli_app
@@ -116,7 +118,11 @@ class FakeServer:
     def request(self, method: str, url: str, **kwargs: Any) -> FakeResponse:
         path = url.removeprefix("http://ace")
         self.paths.append(path)
+        if path == "/health":
+            return FakeResponse(envelope({"status": "ok"}))
         if path == "/v1/models":
+            if not self.models:
+                return FakeResponse(envelope(None, 503, "no list"), status_code=503)
             return FakeResponse(self.models)
         if path == "/release_task":
             self.submitted.append(kwargs["json"])
@@ -480,6 +486,47 @@ def test_cli_shows_attribution(
     )
     assert result.exit_code == 0
     assert POWERED_BY in result.output
+
+
+def run_health(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, models: dict[str, Any], engine: str
+) -> str:
+    config = tmp_path / "c.yaml"
+    config.write_text(f"base_url: http://ace\nengine: {engine}\n")
+    monkeypatch.delenv("CANTURIA_ENGINE", raising=False)
+    monkeypatch.setattr("canturia.cli.lyricist_choices", lambda settings: [])
+    monkeypatch.setattr("canturia.cli.console", Console(width=200))
+    connect(monkeypatch, FakeServer(models))
+    result = CliRunner().invoke(cli_app, ["health", "--config", str(config)])
+    assert result.exit_code == 0
+    return result.output
+
+
+def test_health_lists_engines(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    output = run_health(monkeypatch, tmp_path, GATEWAY, "yue2")
+    lines = {line.split()[0]: line for line in output.splitlines() if line.strip()}
+    assert re.search(r"Default engine +yue2\n", re.sub(r" +\n", "\n", output))
+    assert "YuE2 3B · not loaded · sets its own length" in lines["yue2"]
+    assert "instrumental only · up to 380 s" in lines["stable-audio"]
+    assert POWERED_BY in lines["stable-audio"]
+    assert "not on this server" not in output
+
+
+@pytest.mark.parametrize(
+    ("models", "warning"),
+    [(BARE, "(yue2) is not on this server"), ({}, "Could not list the song engines")],
+)
+def test_health_survives_missing_engines(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    models: dict[str, Any],
+    warning: str,
+) -> None:
+    output = run_health(monkeypatch, tmp_path, models, "yue2")
+    assert warning in output
+    assert "Status" in output
 
 
 # --- web API --------------------------------------------------------------

@@ -103,5 +103,6 @@ canturia library
 canturia lora status
 ```
 
-`canturia health` reports ACE-Step, the default lyricist, and whether the
-ACE-Step LM is on. Use `--config FILE` to point at a specific config.
+`canturia health` reports ACE-Step, the song engines on a Batuta gateway (the
+name in the first column is what `--engine` takes), the default lyricist, and
+whether the ACE-Step LM is on. Use `--config FILE` to point at a specific config.

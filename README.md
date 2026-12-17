@@ -200,7 +200,7 @@ canturia describe "a surprising song about a robot who learns to dance" -g pop -
 # Read lyrics from a file ('-' for stdin)
 canturia --lyrics-file words.txt -g indie -t 60
 
-# Check ACE-Step and Ollama
+# Check ACE-Step, the song engines, and Ollama
 canturia health
 
 # Web UI
@@ -310,7 +310,7 @@ cargo install tauri-cli --locked
 cd desktop && cargo tauri dev
 ```
 
-The sidecar installs `canturia[serve]==0.5.0` from PyPI. For local Python
+The sidecar installs `canturia[serve]==0.5.1` from PyPI. For local Python
 changes, set `CANTURIA_DEV_PATH="$PWD"` to install the repo in editable mode
 instead.
 
@@ -346,7 +346,7 @@ uv run --no-sync pytest
 - **M1** — Python core, CLI, web UI (done).
 - **M2** — Tauri desktop shell with a Settings sheet for the server URL,
   credentials, and lyricist/BYOK, uv-bootstrapped sidecar, installers in CI
-  (done; PyPI 0.5.0).
+  (done; PyPI 0.5.1).
 - **M3** — Optional advanced controls, documented but hidden by default: BPM,
   key, time signature, instrumental, vocal language, LoRA selection.
 
