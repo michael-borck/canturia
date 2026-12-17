@@ -121,6 +121,7 @@ class OllamaClient:
         style: str | None = None,
         duration: float = 30,
         language: str = "en",
+        length: str | None = None,
     ) -> str:
         """Ask Ollama for original lyrics with section tags."""
         subject = (topic or "").strip()
@@ -134,6 +135,7 @@ class OllamaClient:
             style=style,
             duration=duration,
             language=language,
+            length=length,
         )
         body = {
             "model": model,

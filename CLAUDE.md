@@ -10,7 +10,7 @@ a genre and a length, and get an MP3 from an ACE-Step 1.5 server you point it
 at. Same shape as Limn: Python core + Typer CLI + FastAPI single page + Tauri v2
 shell. PyPI package and CLI: `canturia`.
 
-## Status (0.4.3)
+## Status (0.5.0)
 
 - Python core, ACE-Step client, lyricist providers, CLI, web UI, Help sheet,
   password gate, saved-song library, tests — done.
@@ -37,8 +37,8 @@ shell. PyPI package and CLI: `canturia`.
 - Landing page in `landing/` (platform detection, direct stable download
   links), deployed by `.github/workflows/pages.yml` to
   https://michael-borck.github.io/canturia/.
-- 70 tests, ruff clean, basedpyright 0 errors.
-- Published on PyPI as `canturia`; 0.3.3 is the current source version.
+- 111 tests, ruff clean, basedpyright 0 errors.
+- Published on PyPI as `canturia`; 0.5.0 is the current source version.
 
 ## Local commands
 
@@ -91,6 +91,22 @@ uv run --no-sync canturia "[Verse]\nMorning light" -g folk -t 10 -o /tmp/x.mp3 \
 - `/format_input` honours duration/language but may return `[Instrumental]` for
   sung vocals; do not use it as the topic path.
 - First cold request loads/downloads ~8 GB of weights; default timeout is 900 s.
+
+## Song engines (Batuta gateway)
+
+- Batuta (`https://music.locopuente.org`, Bearer token) speaks the same API;
+  `model` picks the engine. Engines are the `/v1/models` entries with
+  `"owned_by": "batuta"`. API docs: `docs/api.md` in michael-borck/batuta.
+- The UI follows `capabilities`, `max_duration` and `attribution`; don't
+  hard-code engines. Showing `attribution` is a licence requirement.
+- No `audio_duration` is sent when `capabilities.duration` is false and the user
+  gave none: HeartMuLa would cut the song off there.
+- Those engines get `lyrics_length` (topic mode, web only): an outline in
+  `LYRICS_LENGTHS` with line and section counts, no seconds.
+- `engine` (config, `--engine`, web menu) is separate from `model` (an ACE-Step
+  DiT). Both travel in the `model` field, so combining them is an error.
+- `acestep` is sent as *no* `model`, so bare ACE-Step servers keep working.
+- `tests/test_engines.py` mocks `/v1/models` with and without engines.
 
 ## Lyricist gotchas
 

@@ -4,7 +4,7 @@
   <img src="landing/assets/canturia.png" alt="Canturía" width="640">
 </p>
 
-**Words into a song, rendered by your own ACE-Step server.**
+**Words into a song, rendered by your own ACE-Step server or the Batuta song gateway.**
 
 Canturía is a small, privacy-first text-to-song tool. Type what the song is
 about, or paste your own lyrics, choose a genre and a length, and get an MP3
@@ -13,8 +13,8 @@ for music: a Python library and CLI, a single-page web UI, and a Tauri desktop
 app.
 
 No account, no telemetry, no hosted service. Nothing leaves your box except the
-request to the ACE-Step server you configure and the local Ollama call that
-writes lyrics.
+request to the ACE-Step server or song gateway you configure and the local
+Ollama call that writes lyrics.
 
 **Download the desktop app:** https://michael-borck.github.io/canturia/ — direct
 links for macOS Apple Silicon, macOS Intel, Windows, and Linux.
@@ -51,6 +51,54 @@ then **Sing these lyrics** with an exact length. The CLI equivalents are
 All paths take a genre chip or free-text genre, optional style details, and a
 length from 10 to 600 seconds (30/45/60 are the fast presets).
 
+## Song engines
+
+Point `base_url` at either kind of server; both speak the ACE-Step 1.5 REST API:
+
+- **Your own ACE-Step server.** One engine, nothing to choose.
+- **A [Batuta](https://github.com/michael-borck/batuta) song gateway.** The same
+  API with more engines behind it. Canturía reads them from `/v1/models` and
+  shows an **Engine** menu with each one's notes and licence.
+
+| Engine | `--engine` | Makes | Length | Speed |
+|---|---|---|---|---|
+| ACE-Step 1.5 | `acestep` *(default)* | songs, instrumentals | exact | fast |
+| YuE2 3B | `yue2` | songs | follows the lyrics | about the song's length, plus 20 s |
+| HeartMuLa 3B | `heartmula` | songs | follows the lyrics; `-t` is a maximum | 4–5 min for 30 s of song |
+| Stable Audio 3 Medium | `stable-audio` | instrumentals | exact, 10–380 s | about 1 s per 30 s |
+| Stable Audio 3 Small | `stable-audio-fast` | instrumentals, for drafts | exact, 10–120 s | about 0.5 s per 30 s |
+
+The menu always shows what your gateway offers, which may differ from this table.
+
+```bash
+canturia topic "a warm song about growing up by the sea" -g folk --engine yue2
+canturia topic "rain on a tin roof" -g ambient -t 60 --engine stable-audio-fast
+```
+
+For an instrumental engine the topic describes the music, and no lyrics are
+written. Tracks made with Stable Audio show "Powered by Stability AI", which
+Stability's licence requires; the engine and that line are saved in each track's
+JSON sidecar.
+
+Set the default with `engine:` in the config or `CANTURIA_ENGINE`. Controls an
+engine cannot use are greyed out or hidden in the web UI; if a request is still
+unsupported, you see the gateway's own explanation. Check the licence shown for
+each engine before you publish a song: YuE2's weights, for example, are
+CC-BY-NC-4.0.
+
+YuE2 and HeartMuLa songs end when their lyrics do. For a topic, the web UI swaps
+Length for **Lyrics length**: Short (~30 s), Medium (~1 min) or Long (~2 min).
+It sets how many lines the lyricist writes, so the song length is approximate.
+The page shows a rough wait: two minutes of HeartMuLa song can take more than 15
+minutes to make. Your own lyrics already set the length, so the control is not
+shown for them.
+
+A cold engine takes about 30–90 seconds to load. Engines other than ACE-Step get
+a timeout of at least 3600 seconds, unless you pass `--timeout`. While you wait,
+Canturía shows what the server reports, such as "queued (1 ahead)" or "waiting
+for 9 GB free VRAM". `--model` picks an ACE-Step DiT model, so it cannot be
+combined with another engine.
+
 ## Install
 
 ```bash
@@ -78,10 +126,11 @@ canturia --init-config
 ```
 
 ```yaml
-base_url: http://192.168.20.120:8002
+base_url: https://music.locopuente.org   # or your own ACE-Step server
+engine: acestep       # any other engine needs a gateway
 
 # Optional upstream auth (Bearer or HTTP Basic):
-# api_key: "${ACESTEP_API_KEY}"
+# api_key: "${SONG_TOKEN}"
 # username: admin
 # password: "${ACESTEP_PASSWORD}"
 
@@ -121,7 +170,8 @@ serve:
 
 Secrets can be referenced as `${VAR}` so no plaintext keys live in the file.
 Environment overrides include `CANTURIA_BASE_URL`, `CANTURIA_API_KEY`,
-`CANTURIA_USERNAME`, `CANTURIA_PASSWORD`, `CANTURIA_LYRICIST`,
+`CANTURIA_USERNAME`, `CANTURIA_PASSWORD`, `CANTURIA_ENGINE`,
+`CANTURIA_LYRICIST`,
 `CANTURIA_OLLAMA_URL`, `CANTURIA_OLLAMA_MODEL`, `CANTURIA_OPENAI_BASE_URL`,
 `CANTURIA_OPENAI_MODEL`, `CANTURIA_OPENAI_API_KEY`,
 `CANTURIA_SERVE_PASSWORD`, and `CANTURIA_OUT_DIR`.
@@ -174,7 +224,7 @@ Options adds:
 - Vocal language
 - BPM, key, and time signature
 - Seed
-- DiT model
+- ACE-Step DiT model
 - Inference steps and guidance scale
 - Server-side LoRA: load, use/bypass, scale, unload
 
@@ -261,7 +311,7 @@ cargo install tauri-cli --locked
 cd desktop && cargo tauri dev
 ```
 
-The sidecar installs `canturia[serve]==0.4.3` from PyPI. For local Python
+The sidecar installs `canturia[serve]==0.5.0` from PyPI. For local Python
 changes, set `CANTURIA_DEV_PATH="$PWD"` to install the repo in editable mode
 instead.
 
@@ -297,7 +347,7 @@ uv run --no-sync pytest
 - **M1** — Python core, CLI, web UI (done).
 - **M2** — Tauri desktop shell with a Settings sheet for the server URL,
   credentials, and lyricist/BYOK, uv-bootstrapped sidecar, installers in CI
-  (done; PyPI 0.4.3).
+  (done; PyPI 0.5.0).
 - **M3** — Optional advanced controls, documented but hidden by default: BPM,
   key, time signature, instrumental, vocal language, LoRA selection.
 

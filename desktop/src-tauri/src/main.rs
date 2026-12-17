@@ -20,7 +20,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 use tauri_plugin_updater::UpdaterExt;
 
 /// The canturia release the runtime installs; bump with PyPI releases.
-const CANTURIA_VERSION: &str = "0.4.3";
+const CANTURIA_VERSION: &str = "0.5.0";
 
 struct Sidecar(Mutex<Option<Child>>);
 

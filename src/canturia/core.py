@@ -18,6 +18,7 @@ from canturia.lyricists.base import (
     LyricResult,
 )
 from canturia.providers import (
+    DEFAULT_ENGINE,
     AceStepClient,
     OllamaClient,
     OllamaError,
@@ -27,6 +28,10 @@ from canturia.providers import (
 
 DURATION_MIN = 10.0
 DURATION_MAX = 600.0
+
+#: Minimum wait for engines other than ACE-Step: they load cold and sing slowly
+#: (HeartMuLa needs 4-5 minutes for 30 seconds of song).
+SLOW_ENGINE_TIMEOUT = 3600.0
 
 #: Genre key -> (display label, base style prompt).
 GENRES: dict[str, tuple[str, str]] = {
@@ -61,11 +66,15 @@ class Generation:
     style: str
     text: str
     style_prompt: str
-    duration: float
+    #: The length asked for; ``None`` when the engine chose it.
+    duration: float | None
     request: SongRequest
     lyricist: str | None = None
     lyricist_model: str | None = None
     lyrics_warnings: list[str] = field(default_factory=list)
+    engine: str = DEFAULT_ENGINE
+    #: Text the engine's licence requires us to show with the track.
+    attribution: str = ""
 
 
 def genre_options() -> list[dict[str, str]]:
@@ -115,7 +124,7 @@ def build_request(
     duration: Any = 30,
     model: str | None = None,
     *,
-    thinking: bool = True,
+    thinking: bool | None = True,
     vocal_language: str = "en",
     bpm: int | None = None,
     key_scale: str | None = None,
@@ -247,9 +256,14 @@ def lyrics(
     duration: float,
     lyricist: str | None = None,
     language: str | None = None,
+    length: str | None = None,
     on_progress: Any = None,
 ) -> LyricResult:
-    """Write lyrics only, using the chosen lyricist."""
+    """Write lyrics only, using the chosen lyricist.
+
+    ``length`` is a ``LYRICS_LENGTHS`` key; when set it replaces ``duration``
+    as the lyricist's target.
+    """
     subject = (topic or "").strip()
     if not subject:
         raise LyricistError("Give me a topic or a few words to write about.")
@@ -260,6 +274,7 @@ def lyrics(
         style=(style or "").strip(),
         duration=validate_duration(duration),
         language=language or str(settings.get("vocal_language") or "en"),
+        length=length,
     )
     return writer.write(request, on_progress=on_progress)
 
@@ -345,9 +360,22 @@ def generate(
     guidance_scale: float | None = None,
     instrumental: bool = False,
     vocal_language: str | None = None,
+    engine: str | None = None,
+    lyrics_length: str | None = None,
+    timeout: float | None = None,
     on_progress: Any = None,
 ) -> Generation:
-    """Generate one song (batch size 1) from lyrics or a topic."""
+    """Generate one song (batch size 1) from lyrics or a topic.
+
+    ``engine`` picks the song engine on a gateway. ``timeout`` is an explicit
+    limit in seconds; without it the configured timeout applies, raised to
+    :data:`SLOW_ENGINE_TIMEOUT` for engines other than ACE-Step.
+
+    ``duration`` is an explicit length. Without it the configured one applies,
+    except that an engine which chooses its own length is not sent any: there
+    ``audio_duration`` is at most a cut-off. ``lyrics_length`` (topic mode)
+    tells the lyricist how much to write, and so sets the length there.
+    """
     chosen_genre = genre or str(settings.get("genre") or "folk")
     chosen_style = (
         style if style is not None else str(settings.get("style") or "")
@@ -355,11 +383,53 @@ def generate(
     chosen_duration = (
         duration if duration is not None else settings.get("duration") or 30
     )
-    thinking = bool(settings.get("thinking", True))
+    thinking: bool | None = bool(settings.get("thinking", True))
     chosen_language = vocal_language or str(
         settings.get("vocal_language") or "en"
     )
-    chosen_model = model or settings.get("model")
+    chosen_engine = engine or str(settings.get("engine") or DEFAULT_ENGINE)
+    wait_seconds = timeout or float(settings.get("timeout") or 900)
+    attribution = ""
+    sends_duration = True
+    prompt_style = chosen_style
+    if chosen_engine == DEFAULT_ENGINE:
+        # Leave the engine out of the request: a bare ACE-Step server reads
+        # `model` as a DiT name, and the gateway defaults to ACE-Step anyway.
+        chosen_model = model or settings.get("model")
+        client = client_from_settings({**settings, "timeout": wait_seconds})
+    else:
+        if model:
+            raise ValueError(
+                f"The model option picks an ACE-Step model ({model}); it cannot "
+                f"be combined with engine '{chosen_engine}'."
+            )
+        if timeout is None:
+            wait_seconds = max(wait_seconds, SLOW_ENGINE_TIMEOUT)
+        chosen_model = chosen_engine
+        client = client_from_settings({**settings, "timeout": wait_seconds})
+        # Checked before any lyrics are written, so a typo fails at once.
+        info = client.engine(chosen_engine)
+        attribution = info.attribution
+        if not info.supports("thinking"):
+            thinking = None
+        if not info.supports("duration") and duration is None:
+            sends_duration = False
+        if not info.supports("lyrics"):
+            # A topic describes the music here, so no lyrics are written. The
+            # user's own lyrics still go out, and the server says why not.
+            instrumental = instrumental or mode == "topic"
+            # These engines ignore the bpm, key and time fields, and take them
+            # from the prompt instead.
+            prompt_style = ", ".join(
+                part
+                for part in (
+                    chosen_style.strip(),
+                    f"{bpm} BPM" if bpm else "",
+                    (key_scale or "").strip(),
+                    f"{time_signature} time" if time_signature else "",
+                )
+                if part
+            )
     advanced: dict[str, Any] = {
         "bpm": bpm,
         "key_scale": key_scale,
@@ -380,7 +450,7 @@ def generate(
             mode,
             source_text,
             chosen_genre,
-            chosen_style,
+            prompt_style,
             chosen_duration,
             model=chosen_model,
             thinking=thinking,
@@ -396,6 +466,7 @@ def generate(
             duration=validate_duration(chosen_duration),
             lyricist=lyricist,
             language=chosen_language,
+            length=lyrics_length,
             on_progress=on_progress,
         )
         writer_name = written.provider
@@ -405,7 +476,7 @@ def generate(
             "lyrics",
             written.lyrics,
             chosen_genre,
-            chosen_style,
+            prompt_style,
             chosen_duration,
             model=chosen_model,
             thinking=thinking,
@@ -413,15 +484,15 @@ def generate(
             **advanced,
         )
     else:
-        writer_name = "user" if mode == "lyrics" else "acestep"
+        writer_name = "user" if mode == "lyrics" else chosen_engine
         warnings = []
-        if mode == "describe":
+        if mode == "describe" and chosen_engine == DEFAULT_ENGINE:
             writer_model = "ACE-Step 5Hz LM"
         request = build_request(
             mode,
             source_text,
             chosen_genre,
-            chosen_style,
+            prompt_style,
             chosen_duration,
             model=chosen_model,
             thinking=thinking,
@@ -429,7 +500,8 @@ def generate(
             **advanced,
         )
 
-    client = client_from_settings(settings)
+    if not sends_duration:
+        request.duration = None
     songs = client.generate(request, on_progress=on_progress)
     return Generation(
         songs=songs,
@@ -443,6 +515,8 @@ def generate(
         lyricist=writer_name,
         lyricist_model=writer_model,
         lyrics_warnings=warnings,
+        engine=chosen_engine,
+        attribution=attribution,
     )
 
 
@@ -482,6 +556,12 @@ def audio_extension(data: bytes, remote_name: str = "") -> str:
     return ".mp3"
 
 
+def song_engine(generation: Generation, song: SongResult) -> str:
+    """The engine that made a song: the server's word, else the one asked for."""
+    made_by = song.metas.get("engine")
+    return made_by if isinstance(made_by, str) and made_by else generation.engine
+
+
 def metadata_for(generation: Generation, song: SongResult) -> dict[str, Any]:
     """Reproducibility sidecar for one saved song."""
     writers = {
@@ -491,6 +571,8 @@ def metadata_for(generation: Generation, song: SongResult) -> dict[str, Any]:
     }
     return {
         "mode": generation.mode,
+        "engine": song_engine(generation, song),
+        "attribution": generation.attribution,
         "lyrics_writer": generation.lyricist
         or writers.get(generation.mode, "unknown"),
         "lyricist_model": generation.lyricist_model,

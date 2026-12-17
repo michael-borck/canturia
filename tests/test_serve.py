@@ -83,6 +83,7 @@ def fake_lyrics(
     duration: Any = None,
     lyricist: str | None = None,
     language: str | None = None,
+    length: str | None = None,
     on_progress: Any = None,
 ) -> LyricResult:
     if on_progress:

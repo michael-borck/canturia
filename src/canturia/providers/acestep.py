@@ -8,6 +8,10 @@ The API is asynchronous and returns a small envelope around its payload::
 decodes to a list with the generated file path, so it must be decoded a second
 time. Paths are server-side paths; ``/v1/audio?path=`` wants them URL-encoded,
 which ``requests`` does when passed through ``params``.
+
+Batuta, the song gateway, speaks the same API and adds other song engines, picked
+with the ``model`` field. It lists them in ``/v1/models`` as the entries with
+``"owned_by": "batuta"``; a bare ACE-Step server has no such entries.
 """
 
 from __future__ import annotations
@@ -25,8 +29,36 @@ import requests
 ProgressFn = Callable[[str], None]
 
 
+#: The engine every server has. A bare ACE-Step server knows only this one.
+DEFAULT_ENGINE = "acestep"
+
+#: ``owned_by`` on the ``/v1/models`` entries that are song engines.
+ENGINE_OWNER = "batuta"
+
+
 class AceStepError(Exception):
     """Raised when ACE-Step cannot be reached or returns an error."""
+
+
+@dataclass
+class Engine:
+    """One song engine offered by a gateway, from ``/v1/models``."""
+
+    id: str
+    label: str
+    licence: str = ""
+    notes: str = ""
+    loaded: bool = False
+    vram_gb: float | None = None
+    #: Longest length in seconds the engine accepts, when it has a limit.
+    max_duration: float | None = None
+    #: Text the engine's licence requires us to show with it and its tracks.
+    attribution: str = ""
+    capabilities: dict[str, Any] = field(default_factory=dict)
+
+    def supports(self, capability: str) -> bool:
+        """False only when the server says so; unknown means supported."""
+        return self.capabilities.get(capability) is not False
 
 
 @dataclass
@@ -35,11 +67,13 @@ class SongRequest:
 
     prompt: str
     lyrics: str = ""
-    duration: float = 30.0
+    #: ``None`` leaves the field out, for engines that choose their own length.
+    duration: float | None = 30.0
     sample_query: str | None = None
     model: str | None = None
     batch_size: int = 1
-    thinking: bool = False
+    #: ``None`` leaves the field out, for engines without a thinking step.
+    thinking: bool | None = False
     vocal_language: str | None = "en"
     bpm: int | None = None
     key_scale: str | None = None
@@ -85,6 +119,19 @@ def _detail(response: requests.Response) -> str:
         if detail:
             return str(detail)
     return response.text.strip() or response.reason
+
+
+def _envelope_error(response: requests.Response) -> str | None:
+    """The ``error`` text of a failed ``{data, code, error}`` response."""
+    try:
+        payload = response.json()
+    except ValueError:
+        return None
+    if isinstance(payload, dict) and "code" in payload:
+        error = payload.get("error")
+        if isinstance(error, str) and error.strip():
+            return error
+    return None
 
 
 def _decode_result(raw: Any) -> list[dict[str, Any]]:
@@ -165,6 +212,10 @@ class AceStepClient:
                 f"Could not reach ACE-Step at {self.base_url}: {e}"
             ) from e
         if response.status_code >= 400:
+            # The gateway explains unsupported requests in the envelope; that
+            # sentence is written for the user, so pass it on untouched.
+            if reason := _envelope_error(response):
+                raise AceStepError(reason)
             raise AceStepError(
                 f"ACE-Step returned {response.status_code}: {_detail(response)}"
             )
@@ -215,19 +266,72 @@ class AceStepClient:
         data = self._unwrap(response.json())
         return data if isinstance(data, dict) else {}
 
-    def models(self) -> list[str]:
-        """List the DiT models the server can run."""
+    def _model_entries(self) -> list[dict[str, Any]]:
         data = self._unwrap(self._request("GET", "/v1/models").json())
         items: Any = data
         if isinstance(data, dict):
             items = data.get("data") or data.get("models") or []
+        if not isinstance(items, list):
+            return []
+        return [item for item in items if isinstance(item, dict)]
+
+    def models(self) -> list[str]:
+        """List ACE-Step's DiT models (gateway engines are not included)."""
         names: list[str] = []
-        for item in items or []:
-            if isinstance(item, dict):
-                name = item.get("id") or item.get("name")
-                if name:
-                    names.append(str(name).removeprefix("acestep/"))
+        for item in self._model_entries():
+            if item.get("owned_by") == ENGINE_OWNER:
+                continue
+            name = item.get("id") or item.get("name")
+            if name:
+                names.append(str(name).removeprefix("acestep/"))
         return sorted(set(names))
+
+    def engines(self) -> list[Engine]:
+        """List the song engines; empty for a bare ACE-Step server."""
+        engines: list[Engine] = []
+        for item in self._model_entries():
+            engine_id = str(item.get("id") or "")
+            if not engine_id or item.get("owned_by") != ENGINE_OWNER:
+                continue
+            capabilities = item.get("capabilities")
+            engines.append(
+                Engine(
+                    id=engine_id,
+                    label=str(item.get("label") or engine_id),
+                    licence=str(item.get("licence") or ""),
+                    notes=str(item.get("notes") or ""),
+                    loaded=bool(item.get("loaded")),
+                    vram_gb=_as_float(item.get("vram_gb")),
+                    max_duration=_as_float(item.get("max_duration")),
+                    attribution=str(item.get("attribution") or ""),
+                    capabilities=capabilities
+                    if isinstance(capabilities, dict)
+                    else {},
+                )
+            )
+        return engines
+
+    def engine(self, name: str) -> Engine:
+        """Look one engine up, or explain which ones this server has.
+
+        A bare ACE-Step server may ignore a ``model`` it does not know and sing
+        with its own, so the name is checked here rather than left to it.
+        """
+        engines = self.engines()
+        for engine in engines:
+            if engine.id == name:
+                return engine
+        if engines:
+            hint = "Available: " + ", ".join(engine.id for engine in engines)
+        else:
+            hint = (
+                "It lists no song engines, so it is probably a plain ACE-Step "
+                "server; point base_url at a Batuta song gateway, or use "
+                f"engine '{DEFAULT_ENGINE}'"
+            )
+        raise AceStepError(
+            f"The server at {self.base_url} has no song engine {name!r}. {hint}."
+        )
 
     def lora_status(self) -> dict[str, Any]:
         data = self._unwrap(
@@ -302,11 +406,13 @@ class AceStepClient:
         """Queue a generation and return its task id."""
         payload: dict[str, Any] = {
             "prompt": request.prompt,
-            "audio_duration": float(request.duration),
             "batch_size": 1,
-            "thinking": bool(request.thinking),
             "vocal_language": request.vocal_language or "en",
         }
+        if request.duration is not None:
+            payload["audio_duration"] = float(request.duration)
+        if request.thinking is not None:
+            payload["thinking"] = request.thinking
         if request.instrumental:
             payload["lyrics"] = "[Instrumental]"
         elif request.sample_query:

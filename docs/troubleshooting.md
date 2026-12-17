@@ -21,6 +21,20 @@ from the desktop token.
 A cold server may answer `/health` before its model is ready. The first request
 can still take minutes while weights load.
 
+## I don't see an Engine menu
+
+The menu appears only when the server lists song engines, which a plain ACE-Step
+server does not. Point `base_url` at a Batuta song gateway (for example
+`https://music.locopuente.org`) and click the status pill to recheck. If the
+gateway answers 401, set its token as `api_key` (or the Bearer token in the
+desktop Settings).
+
+## YuE2 or HeartMuLa is slow
+
+A cold engine takes 30–90 seconds to load. YuE2 then needs 1–2 minutes per song,
+and HeartMuLa 4–5 minutes for 30 seconds of song. The card shows what the server
+is doing; "waiting for … free VRAM" names the program holding the memory.
+
 ## The lyricist is unavailable
 
 - **Ollama:** run `ollama serve`, then `ollama pull qwen3.5:4b` (or set

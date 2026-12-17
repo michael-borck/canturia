@@ -37,6 +37,17 @@ def _title(metadata: dict[str, Any], audio: Path) -> str:
     return prompt or audio.stem.replace("-", " ").title()
 
 
+def _length(metadata: dict[str, Any]) -> Any:
+    """The requested length, or the real one for engines that choose it."""
+    if metadata.get("engine") in (None, "", "acestep"):
+        return metadata.get("duration")
+    metas = metadata.get("metas")
+    try:
+        return float(metas["duration"]) if isinstance(metas, dict) else None
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def list_songs(out_dir: Path | str) -> list[dict[str, Any]]:
     """Return saved songs, newest first, with sidecar metadata where present."""
     root = Path(out_dir).expanduser()
@@ -60,12 +71,14 @@ def list_songs(out_dir: Path | str) -> list[dict[str, Any]]:
                 "genre": metadata.get("genre") or "",
                 "style": metadata.get("style") or "",
                 "mode": metadata.get("mode") or "",
+                "engine": metadata.get("engine") or "",
+                "attribution": metadata.get("attribution") or "",
                 "lyrics_writer": metadata.get("lyrics_writer")
                 or metadata.get("lyricist")
                 or "",
                 "lyricist_model": metadata.get("lyricist_model") or "",
                 "lyrics_warnings": metadata.get("lyrics_warnings") or [],
-                "duration": metadata.get("duration"),
+                "duration": _length(metadata),
                 "bpm": metadata.get("bpm"),
                 "key_scale": metadata.get("key_scale") or "",
                 "time_signature": metadata.get("time_signature") or "",

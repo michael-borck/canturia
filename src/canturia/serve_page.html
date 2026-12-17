@@ -57,6 +57,7 @@
     background: transparent; border: 0; border-radius: 7px;
     padding: .3rem .8rem; cursor: pointer;
   }
+  .tab:disabled { opacity: .45; cursor: not-allowed; }
   .tab.active { background: var(--panel); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
   textarea {
     width: 100%; min-height: 8rem; resize: vertical; border: none;
@@ -94,6 +95,7 @@
     background: var(--bg); border: 1px solid var(--line);
     border-radius: 999px; padding: .22rem .65rem; cursor: pointer;
   }
+  .chip:disabled { opacity: .45; cursor: not-allowed; }
   .chip:hover { color: var(--ink); border-color: var(--muted); }
   .chip.active { background: var(--accent); border-color: transparent; color: var(--accent-ink); font-weight: 600; }
   .length input {
@@ -134,6 +136,8 @@
     border: 1px solid var(--line); border-radius: 6px; padding: .25rem .45rem;
     width: 100%;
   }
+  .advanced-grid label.check input { width: auto; }
+  .advanced-grid :disabled { opacity: .45; cursor: not-allowed; }
   .lora-box {
     border-top: 1px solid var(--line); margin-top: .4rem;
     padding-top: .65rem; display: grid; gap: .45rem;
@@ -157,6 +161,17 @@
     background: var(--bg); color: var(--ink); cursor: pointer;
   }
   .lora-row button:hover { border-color: var(--muted); }
+  .engine-note { flex-basis: 100%; margin: 0; color: var(--muted); font-size: .75rem; }
+  .engine-note:empty { display: none; }
+  .attribution { flex-basis: 100%; margin: 0; color: var(--ink); font-size: .82rem; font-weight: 600; }
+  .attribution:empty { display: none; }
+  .card .attribution { flex-basis: auto; font-size: .76rem; }
+  .instrumental-row { grid-column: 1 / -1; display: grid; gap: .4rem; }
+  .engine-tip {
+    display: flex; align-items: center; gap: .4rem; flex-wrap: wrap;
+    color: var(--muted); font-size: .76rem;
+  }
+  .engine-tip[hidden] { display: none; }
   .lyricist-note { color: var(--muted); font-size: .75rem; }
   .lyrics-panel {
     margin-top: 1rem; background: var(--panel); border: 1px solid var(--line);
@@ -298,19 +313,33 @@
         <div class="chips" id="genres"></div>
         <input id="custom-genre" class="custom-genre" placeholder="or type your own genre">
       </div>
-      <div class="control">
+      <div class="control" id="lyricist-row">
         <label>Lyricist</label>
         <div class="style-row">
           <select id="lyricist" aria-label="Lyricist"></select>
           <span class="lyricist-note" id="lyricist-note"></span>
         </div>
       </div>
-      <div class="control length">
+      <div class="control" id="engine-row" style="display:none">
+        <label for="engine">Engine</label>
+        <div class="style-row">
+          <select id="engine"></select>
+        </div>
+        <p class="engine-note" id="engine-note"></p>
+        <p class="attribution" id="engine-attribution"></p>
+      </div>
+      <div class="control length" id="length-row">
         <label>Length</label>
         <div class="chips" id="durations"></div>
         <input id="duration" type="number" min="10" max="600" step="1" value="30"
                aria-label="Length in seconds">
-        <span style="font-size:.8rem;color:var(--muted)">seconds</span>
+        <span style="font-size:.8rem;color:var(--muted)" id="length-unit">seconds</span>
+      </div>
+      <div class="control" id="lyrics-length-row" style="display:none">
+        <label id="lyrics-length-label">Lyrics length</label>
+        <div class="chips" id="lyrics-lengths" role="group"
+             aria-labelledby="lyrics-length-label"></div>
+        <p class="engine-note" id="lyrics-length-note"></p>
       </div>
       <div class="control">
         <label>Style</label>
@@ -323,7 +352,10 @@
         <div class="request-summary" id="request-summary"></div>
         <p class="hint-line" style="margin:.4rem 0 .2rem">These are tweaks to the selected genre. The genre remains the base style; every request needs one.</p>
         <div class="advanced-grid">
-          <label class="check"><input id="instrumental" type="checkbox"> Instrumental · no lyrics</label>
+          <div class="instrumental-row">
+            <label class="check"><input id="instrumental" type="checkbox"> Instrumental · no lyrics</label>
+            <div class="engine-tip" id="engine-tip" hidden></div>
+          </div>
           <label>Vocal language<select id="language"></select></label>
           <label>BPM<input id="bpm" type="number" min="1" max="300" placeholder="auto"></label>
           <label>Key<input id="key" placeholder="C major"></label>
@@ -333,7 +365,7 @@
           <label>Inference steps<input id="steps" type="number" min="1" max="200" placeholder="auto"></label>
           <label>Guidance<input id="guidance" type="number" min="0" max="50" step="0.1" placeholder="auto"></label>
         </div>
-        <div class="lora-box">
+        <div class="lora-box" id="lora-box">
           <div class="lora-head"><strong>LoRA</strong><span id="lora-status">checking…</span></div>
           <div class="lora-row">
             <input id="lora-path" placeholder="server path to a LoRA adapter">
@@ -372,7 +404,7 @@
     <div class="warning" id="lyrics-warning" style="display:none"></div>
     <div class="bar">
       <button class="primary" id="sing" type="button">Sing these lyrics</button>
-      <span class="hint">Edits go to ACE-Step with the exact length.</span>
+      <span class="hint" id="sing-hint">Edits go to ACE-Step with the exact length.</span>
     </div>
   </div>
 
@@ -403,6 +435,18 @@
     <p>Instrumental skips lyrics. Vocal language, BPM, key, time signature, seed,
     model, steps, and guidance are sent to ACE-Step for this request. LoRA is
     server-side: load an adapter path, then use, bypass, scale, or unload it.</p>
+    <h3>Engines</h3>
+    <p>A plain ACE-Step server has one engine, so there is nothing to choose. A
+    Batuta song gateway adds others, and an <strong>Engine</strong> menu appears
+    with each one's notes and licence. Controls an engine cannot use are hidden
+    or greyed out. A YuE2 or HeartMuLa song ends when its lyrics do, so
+    <strong>Lyrics length</strong> replaces Length for a topic: it sets how much
+    the lyricist writes, and the song length is approximate. Long songs take a
+    while, above all with HeartMuLa, where two minutes of song can take more than
+    15 minutes to make. The Stable Audio engines make instrumentals only:
+    describe the music instead of writing lyrics, and use Small for drafts and
+    Medium for finals. A cold engine takes 30&ndash;90 seconds to load, and the
+    card shows what the server is doing meanwhile.</p>
     <h3>Preview lyrics</h3>
     <p>Write the words first, without generating audio. Edit them, then press
     <strong>Sing these lyrics</strong> to send them to ACE-Step. This is the
@@ -479,6 +523,7 @@ const modelSelect = $("model"), stepsInput = $("steps"), guidanceInput = $("guid
 const loraStatus = $("lora-status"), loraPath = $("lora-path"), loraName = $("lora-name");
 const loraScale = $("lora-scale"), loraToggle = $("lora-toggle");
 const customGenre = $("custom-genre"), requestSummary = $("request-summary");
+const engineSelect = $("engine");
 const singBtn = $("sing"), lyricsClose = $("lyrics-close");
 
 const SURPRISE_PROMPTS = [
@@ -493,10 +538,17 @@ const state = {
   genre: "folk",
   genrePreset: "folk",
   duration: 30,
+  lyricsLength: "short",
   config: null,
   ace: null,
   lyricists: [],
   lyricist: "ollama",
+  engines: [],
+  engine: null,
+  missingEngine: "",
+  wantInstrumental: false,
+  parkedLyrics: null,
+  parkedSound: "",
   lora: null,
   aceOk: null,
   llm: null,
@@ -586,7 +638,7 @@ function updateRequestSummary() {
   }
   const language = languageSelect.selectedOptions[0]?.textContent || "English";
   if (language) parts.push(language);
-  if (state.lora?.lora_loaded && state.lora.use_lora) {
+  if (isAceStep() && state.lora?.lora_loaded && state.lora.use_lora) {
     parts.push(`LoRA ${state.lora.lora_scale ?? 1}`);
   }
 
@@ -605,9 +657,13 @@ function updateRequestSummary() {
     add("Genre", genre.label);
     add("Base style prompt", genre.prompt || genre.label);
     if (style) add("Your style details", style);
+    if (selectedEngine()) add("Engine", engineLabel());
     add(
       "This request",
-      `${genre.label} + your tweaks · ${durationInput.value || 30}s` +
+      `${genre.label} + your tweaks` +
+      (supports("duration") ? ` · ${durationInput.value || 30}s` : "") +
+      (requestedLyricsLength()
+        ? ` · ${lyricsLengthLabel(selectedLyricsLength())} lyrics` : "") +
       (parts.length ? ` · ${parts.join(" · ")}` : " · no extra options")
     );
   }
@@ -643,6 +699,252 @@ function lyricistLabel() {
   return item.model ? `${item.label} (${item.model})` : item.label;
 }
 
+function selectedEngine() {
+  return state.engines.find((item) => item.id === state.engine) || null;
+}
+
+function engineLabel() {
+  return selectedEngine()?.label || "ACE-Step";
+}
+
+// A bare ACE-Step server lists no engines, and does everything.
+function isAceStep() {
+  const engine = selectedEngine();
+  return !engine || engine.id === "acestep";
+}
+
+function supports(capability) {
+  return selectedEngine()?.capabilities?.[capability] !== false;
+}
+
+function updateModeHint() {
+  const label = engineLabel();
+  if (!supports("lyrics")) {
+    modeHint.textContent =
+      `${label} makes instrumentals only. Describe the music you want.`;
+  } else if (instrumentalInput.checked) {
+    modeHint.textContent =
+      `Instrumental: lyrics are skipped; ${label} renders the genre and style.`;
+  } else if (state.mode === "lyrics") {
+    modeHint.textContent = `Your words go straight to ${label}` +
+      (supports("duration")
+        ? "; the length you choose is honoured exactly." : ".");
+  } else {
+    modeHint.textContent =
+      `We ask ${lyricistLabel()} to write the lyrics, then send them to ${label}.`;
+  }
+}
+
+// What each instrumental-only engine is for, shown when it is suggested.
+const INSTRUMENTAL_TIPS = [
+  ["stable-audio-fast", "drafts"],
+  ["stable-audio", "finals"],
+];
+
+function updateEngineTip() {
+  const tip = $("engine-tip");
+  const offers = INSTRUMENTAL_TIPS.filter(
+    ([id]) => state.engines.some((item) => item.id === id)
+  );
+  tip.hidden = !offers.length || !supports("lyrics") || !instrumentalInput.checked;
+  if (tip.hidden) return;
+  tip.textContent = `${engineLabel()} can do this. Also good for instrumentals:`;
+  for (const [id, purpose] of offers) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "chip";
+    button.textContent = `${engineName(id)} · ${purpose}`;
+    button.disabled = state.busy;
+    button.onclick = () => chooseEngine(id);
+    tip.appendChild(button);
+  }
+}
+
+function chooseEngine(id) {
+  state.engine = id;
+  state.missingEngine = "";
+  engineSelect.value = id;
+  applyEngine();
+}
+
+function maxDuration() {
+  return Math.min(600, selectedEngine()?.max_duration || 600);
+}
+
+// Null when the engine chooses its own length: nothing is sent then.
+function requestedDuration() {
+  return supports("duration") ? Number(durationInput.value) : null;
+}
+
+function durationProblem() {
+  const duration = requestedDuration();
+  if (duration === null) return "";
+  return Number.isFinite(duration) && duration >= 10 && duration <= maxDuration()
+    ? "" : `Length must be between 10 and ${maxDuration()} seconds.`;
+}
+
+// The engines that end a song with its lyrics: there, how much the lyricist
+// writes is what sets the length. Your own lyrics already do that.
+function choosesLyricsLength() {
+  return state.mode === "topic" && supports("lyrics") && !supports("duration") &&
+    !instrumentalInput.checked;
+}
+
+function selectedLyricsLength() {
+  return (state.config?.lyrics_lengths || [])
+    .find((item) => item.key === state.lyricsLength) || null;
+}
+
+function requestedLyricsLength() {
+  return choosesLyricsLength() ? selectedLyricsLength()?.key || null : null;
+}
+
+function lyricsLengthLabel(item) {
+  return `${item.label} (~${item.seconds < 60
+    ? `${item.seconds} s` : `${item.seconds / 60} min`})`;
+}
+
+function nearestLyricsLength(seconds) {
+  const distance = (item) => Math.abs(item.seconds - seconds);
+  return (state.config?.lyrics_lengths || []).reduce(
+    (best, item) => (!best || distance(item) <= distance(best) ? item : best), null
+  )?.key || "short";
+}
+
+// Seconds of work per second of song, from one test song each (December 2026:
+// YuE2 39 s in 57 s, HeartMuLa 30 s in 245 s). Engines not listed get no estimate.
+const WORK_PER_SECOND = { yue2: 57 / 39, heartmula: 245 / 30 };
+
+function waitEstimate() {
+  const rate = WORK_PER_SECOND[selectedEngine()?.id];
+  const length = selectedLyricsLength();
+  if (!rate || !length) return "";
+  const minutes = Math.max(1, Math.round((rate * length.seconds) / 60));
+  return `Rough wait with ${engineLabel()}: ${minutes} min, ` +
+    "plus loading if the engine is cold.";
+}
+
+function updateLyricsLength() {
+  const row = $("lyrics-length-row");
+  row.style.display = requestedLyricsLength() ? "" : "none";
+  for (const chip of $("lyrics-lengths").children) {
+    const active = chip.dataset.length === state.lyricsLength;
+    chip.classList.toggle("active", active);
+    chip.setAttribute("aria-pressed", active ? "true" : "false");
+  }
+  $("lyrics-length-note").textContent = [
+    "Approximate: the song ends when the lyrics do.",
+    state.lyricist === "acestep" &&
+      "ACE-Step's own lyricist ignores this; pick another to set the length.",
+    waitEstimate(),
+  ].filter(Boolean).join(" ");
+}
+
+function renderLyricsLengths() {
+  const box = $("lyrics-lengths");
+  box.textContent = "";
+  for (const item of state.config?.lyrics_lengths || []) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "chip";
+    button.textContent = lyricsLengthLabel(item);
+    button.dataset.length = item.key;
+    button.onclick = () => {
+      state.lyricsLength = item.key;
+      updateGoState();
+    };
+    box.appendChild(button);
+  }
+}
+
+function applyEngine() {
+  const engine = selectedEngine();
+  const label = engineLabel();
+  const sings = supports("lyrics");
+  const timed = supports("duration");
+  $("engine-row").style.display = state.engines.length ? "" : "none";
+  $("engine-note").textContent = engine
+    ? [
+        state.missingEngine &&
+          `This server has no "${state.missingEngine}" engine (set in your config).`,
+        engine.notes,
+        engine.licence && `Licence: ${engine.licence}`,
+      ].filter(Boolean).join(" · ")
+    : "";
+  // Required by the engine's licence wherever the engine is offered.
+  $("engine-attribution").textContent = engine?.attribution || "";
+
+  $("length-row").style.display = timed ? "" : "none";
+  if (timed) {
+    const limit = maxDuration();
+    durationInput.max = limit;
+    $("length-unit").textContent = limit < 600 ? `seconds, up to ${limit}` : "seconds";
+    for (const chip of $("durations").children) {
+      chip.disabled = Number(chip.dataset.duration) > limit;
+    }
+    if (Number(durationInput.value) > limit) setDuration(limit);
+  }
+
+  // The box shows what this engine will do; wantInstrumental keeps the user's
+  // own choice for when they switch back.
+  instrumentalInput.checked =
+    !sings || (supports("instrumental") && state.wantInstrumental);
+  instrumentalInput.disabled = !sings || !supports("instrumental");
+  $("lyricist-row").style.display = sings ? "" : "none";
+  previewBtn.style.display = sings ? "" : "none";
+  const lyricsTab = document.querySelector('.tab[data-mode="lyrics"]');
+  lyricsTab.disabled = !sings;
+  lyricsTab.title = sings ? "" : `${label} makes instrumentals only.`;
+  lyricsEdit.disabled = !sings;
+  $("sing-hint").textContent = sings
+    ? `Edits go to ${label}` + (timed ? " with the exact length." : ".")
+    : `${label} makes instrumentals only. Pick another engine to sing these.`;
+
+  seedInput.disabled = !supports("seed");
+  // DiT models and LoRA adapters belong to ACE-Step.
+  modelSelect.disabled = !isAceStep();
+  $("lora-box").style.display = isAceStep() ? "" : "none";
+  surprise.style.display = supports("sample_query") ? "" : "none";
+
+  // Put typed lyrics aside, not into the description of an instrumental, and
+  // bring them back with the next engine that sings.
+  if (!sings && state.mode === "lyrics") {
+    state.parkedLyrics = text.value;
+    text.value = state.parkedSound;
+    setMode("topic");
+  } else if (sings && state.parkedLyrics !== null) {
+    state.parkedSound = text.value;
+    text.value = state.parkedLyrics;
+    state.parkedLyrics = null;
+    setMode("lyrics");
+  } else {
+    setMode(state.mode);
+  }
+}
+
+function renderEngines(data) {
+  state.engines = data.engines || [];
+  const known = (id) => state.engines.some((item) => item.id === id);
+  // Keep the user's choice when the status is rechecked.
+  if (!known(state.engine)) {
+    const preferred = data.default || "acestep";
+    state.missingEngine =
+      state.engines.length && !known(preferred) ? preferred : "";
+    state.engine = known(preferred)
+      ? preferred
+      : (known("acestep") ? "acestep" : (state.engines[0]?.id || null));
+  }
+  engineSelect.textContent = "";
+  for (const item of state.engines) {
+    const option = document.createElement("option");
+    option.value = item.id;
+    option.textContent = item.label;
+    engineSelect.appendChild(option);
+  }
+  if (state.engine) engineSelect.value = state.engine;
+  applyEngine();
+}
+
 function numberOrNull(id) {
   const value = $(id).value.trim();
   return value === "" ? null : Number(value);
@@ -655,8 +957,9 @@ function advancedPayload() {
     bpm: numberOrNull("bpm"),
     key_scale: keyInput.value.trim() || null,
     time_signature: timeSignatureSelect.value || null,
-    seed: numberOrNull("seed"),
-    model: modelSelect.value || null,
+    seed: supports("seed") ? numberOrNull("seed") : null,
+    engine: selectedEngine()?.id || null,
+    model: isAceStep() ? (modelSelect.value || null) : null,
     inference_steps: numberOrNull("steps"),
     guidance_scale: numberOrNull("guidance"),
   };
@@ -779,11 +1082,15 @@ function updateGoState() {
     state.busy || genreMissing || state.mode !== "topic" ||
     topicUnavailable || instrumental;
   surprise.disabled =
-    state.busy || genreMissing || state.aceOk === false || state.llm === false;
+    state.busy || genreMissing || state.aceOk === false ||
+    !supports("sample_query") || (isAceStep() && state.llm === false);
   singBtn.disabled =
     state.busy || genreMissing || state.aceOk === false || instrumental;
   lyricistSelect.disabled =
     state.mode !== "topic" || instrumental || state.busy;
+  engineSelect.disabled = state.busy;
+  updateEngineTip();
+  updateLyricsLength();
   updateRequestSummary();
 }
 
@@ -798,13 +1105,11 @@ function setMode(mode) {
   text.classList.toggle("describe", mode !== "lyrics");
   text.placeholder = mode === "lyrics"
     ? "[Verse]\nMorning light across the floor\n[Chorus]\nGrow a little every day"
-    : "a warm folk song about growing up by the sea…";
-  modeHint.textContent = instrumentalInput.checked
-    ? "Instrumental: lyrics are skipped; ACE-Step renders the genre and style."
-    : (mode === "lyrics"
-      ? "Your words go straight to ACE-Step; the length you choose is honoured exactly."
-      : `We ask ${lyricistLabel()} to write the lyrics, then send them to ACE-Step.`);
-  if (mode !== "topic" || instrumentalInput.checked) lyricsPanel.hidden = true;
+    : (supports("lyrics")
+      ? "a warm folk song about growing up by the sea…"
+      : "slow piano over soft rain, hopeful, no drums…");
+  updateModeHint();
+  if (mode !== "topic") lyricsPanel.hidden = true;
   updateNotice();
   updateGoState();
 }
@@ -844,7 +1149,7 @@ function renderGenres(genres) {
 }
 
 function setDuration(seconds) {
-  const value = Math.max(10, Math.min(600, Number(seconds) || 30));
+  const value = Math.max(10, Math.min(maxDuration(), Number(seconds) || 30));
   state.duration = value;
   durationInput.value = value;
   for (const chip of $("durations").children) {
@@ -895,10 +1200,7 @@ function renderLyricists(data) {
   state.lyricist = item ? item.name : preferred;
   lyricistSelect.value = state.lyricist;
   updateLyricistNote();
-  if (state.mode === "topic") {
-    modeHint.textContent =
-      `We ask ${lyricistLabel()} to write the lyrics, then send them to ACE-Step.`;
-  }
+  updateModeHint();
   updateNotice();
   updateGoState();
 }
@@ -906,9 +1208,10 @@ function renderLyricists(data) {
 async function checkStatus() {
   pill.textContent = "checking…";
   pill.className = "pill";
-  const [ace, lyricists] = await Promise.allSettled([
+  const [ace, lyricists, engines] = await Promise.allSettled([
     api("/api/health"),
     api("/api/lyricists"),
+    api("/api/engines"),
   ]);
   if (ace.status === "fulfilled") {
     state.ace = ace.value;
@@ -925,7 +1228,10 @@ async function checkStatus() {
     state.lyricists = [];
   }
   state.checked = true;
-  const aceText = state.aceOk ? "ACE-Step ready" : "ACE-Step offline";
+  // On failure keep the last known engines, so a choice is never lost silently.
+  if (engines.status === "fulfilled") renderEngines(engines.value);
+  const server = state.engines.length ? "Song gateway" : "ACE-Step";
+  const aceText = `${server} ${state.aceOk ? "ready" : "offline"}`;
   const item = selectedLyricist();
   const lyricsText = item?.available
     ? `lyrics: ${item.model || item.label}`
@@ -953,6 +1259,20 @@ function setProgress(card, message) {
   if (line && message) line.textContent = message;
 }
 
+function engineName(id) {
+  return state.engines.find((item) => item.id === id)?.label || id;
+}
+
+// The licence asks for this beside the track. Older saves may lack the text, so
+// fall back to what the server says about the engine that made it.
+function attributionLine(song) {
+  const line = document.createElement("div");
+  line.className = "attribution";
+  line.textContent = song.attribution ||
+    state.engines.find((item) => item.id === song.engine)?.attribution || "";
+  return line;
+}
+
 function addCard(song) {
   const card = document.createElement("div");
   card.className = "card";
@@ -968,7 +1288,12 @@ function addCard(song) {
 
   const meta = document.createElement("div");
   meta.className = "meta";
-  const bits = [labelForGenre(song.genre), formatDuration(song.duration)];
+  const bits = [labelForGenre(song.genre)];
+  // Other engines choose their own length; show it only if the server said.
+  const otherEngine = song.engine && song.engine !== "acestep";
+  const length = otherEngine ? Number(song.metas?.duration) : song.duration;
+  if (length) bits.push(formatDuration(length));
+  if (otherEngine) bits.push(engineName(song.engine));
   if (song.bpm) bits.push(`${song.bpm} BPM`);
   if (song.key_scale) bits.push(song.key_scale);
   if (song.time_signature) bits.push(song.time_signature);
@@ -979,11 +1304,13 @@ function addCard(song) {
   ) {
     bits.push(`${song.metas.bpm} BPM`);
   }
-  if (song.mode === "topic") {
+  if (song.mode === "topic" && !song.instrumental) {
     const item = state.lyricists.find((entry) => entry.name === song.lyricist);
     bits.push(`lyrics by ${item ? item.label : (song.lyricist || "lyricist")}`);
   }
-  if (song.mode === "describe") bits.push("invented by ACE-Step");
+  if (song.mode === "describe") {
+    bits.push(`invented by ${otherEngine ? engineName(song.engine) : "ACE-Step"}`);
+  }
   meta.textContent = bits.join(" · ");
 
   const warnings = document.createElement("div");
@@ -1069,7 +1396,7 @@ function addCard(song) {
   };
 
   row.append(save, download, again, del);
-  body.append(title, meta, warnings, audio, row, saved);
+  body.append(title, meta, warnings, audio, attributionLine(song), row, saved);
   if (lyrics) body.append(lyrics);
   card.appendChild(body);
   gallery.prepend(card);
@@ -1096,6 +1423,7 @@ function addLibraryCard(song) {
   const bits = [];
   if (song.genre) bits.push(labelForGenre(song.genre));
   if (song.duration) bits.push(formatDuration(song.duration));
+  if (song.engine && song.engine !== "acestep") bits.push(engineName(song.engine));
   if (song.bpm) bits.push(`${song.bpm} BPM`);
   if (song.key_scale) bits.push(song.key_scale);
   if (song.instrumental) bits.push("instrumental");
@@ -1159,7 +1487,7 @@ function addLibraryCard(song) {
   };
 
   row.append(download, del);
-  body.append(title, meta, warnings, audio, row);
+  body.append(title, meta, warnings, audio, attributionLine(song), row);
   if (lyrics) body.append(lyrics);
   card.appendChild(body);
   library.appendChild(card);
@@ -1233,18 +1561,18 @@ async function generate(modeOverride) {
     showError("Choose an available lyricist, or use Write lyrics.");
     return;
   }
-  const duration = Number(durationInput.value);
-  if (!Number.isFinite(duration) || duration < 10 || duration > 600) {
-    showError("Length must be between 10 and 600 seconds.");
+  const duration = requestedDuration();
+  if (durationProblem()) {
+    showError(durationProblem());
     durationInput.focus();
     return;
   }
 
   state.busy = true;
   updateGoState();
-  const pendingLabel = mode === "topic"
+  const pendingLabel = mode === "topic" && !instrumentalInput.checked
     ? `Writing lyrics with ${lyricistLabel()}…`
-    : (mode === "describe" ? "Asking ACE-Step to invent…" : "Queued…");
+    : (mode === "describe" ? `Asking ${engineLabel()} to invent…` : "Queued…");
   try {
     await submitGeneration({
       mode,
@@ -1252,6 +1580,7 @@ async function generate(modeOverride) {
       genre: selectedGenre().value,
       style: styleInput.value.trim(),
       duration,
+      lyrics_length: mode === "topic" ? requestedLyricsLength() : null,
       lyricist: state.lyricist,
       ...advancedPayload(),
     }, pendingLabel);
@@ -1296,9 +1625,9 @@ async function previewLyrics() {
     showError("Pick a genre chip or type your own genre before generating.");
     return;
   }
-  const duration = Number(durationInput.value);
-  if (!Number.isFinite(duration) || duration < 10 || duration > 600) {
-    showError("Length must be between 10 and 600 seconds.");
+  const duration = requestedDuration();
+  if (durationProblem()) {
+    showError(durationProblem());
     durationInput.focus();
     return;
   }
@@ -1318,6 +1647,7 @@ async function previewLyrics() {
         genre: selectedGenre().value,
         style: styleInput.value.trim(),
         duration,
+        lyrics_length: requestedLyricsLength(),
         lyricist: state.lyricist,
         vocal_language: languageSelect.value || null,
       }),
@@ -1351,9 +1681,9 @@ async function singPreview() {
     showError("Pick a genre chip or type your own genre before generating.");
     return;
   }
-  const duration = Number(durationInput.value);
-  if (!Number.isFinite(duration) || duration < 10 || duration > 600) {
-    showError("Length must be between 10 and 600 seconds.");
+  const duration = requestedDuration();
+  if (durationProblem()) {
+    showError(durationProblem());
     durationInput.focus();
     return;
   }
@@ -1419,12 +1749,9 @@ async function boot() {
     element.addEventListener("change", updateRequestSummary);
   }
   instrumentalInput.onchange = () => {
+    state.wantInstrumental = instrumentalInput.checked;
     if (instrumentalInput.checked) lyricsPanel.hidden = true;
-    if (state.mode === "topic") {
-      modeHint.textContent = instrumentalInput.checked
-        ? "Instrumental: lyrics are skipped; ACE-Step renders the genre and style."
-        : `We ask ${lyricistLabel()} to write the lyrics, then send them to ACE-Step.`;
-    }
+    updateModeHint();
     updateNotice();
     updateGoState();
   };
@@ -1436,13 +1763,11 @@ async function boot() {
   lyricistSelect.onchange = () => {
     state.lyricist = lyricistSelect.value;
     updateLyricistNote();
-    if (state.mode === "topic") {
-      modeHint.textContent =
-        `We ask ${lyricistLabel()} to write the lyrics, then send them to ACE-Step.`;
-    }
+    updateModeHint();
     updateNotice();
     updateGoState();
   };
+  engineSelect.onchange = () => chooseEngine(engineSelect.value);
   pill.onclick = checkStatus;
   $("refresh-library").onclick = loadLibrary;
   $("lora-load").onclick = () => {
@@ -1502,6 +1827,8 @@ async function boot() {
     if (config.style) styleInput.value = config.style;
     renderGenres(config.genres || []);
     renderDurations(config.durations || [30, 45, 60]);
+    state.lyricsLength = nearestLyricsLength(state.duration);
+    renderLyricsLengths();
     renderLanguages(config.vocal_languages || []);
     renderTimeSignatures(config.time_signatures || []);
     if (config.auth && !config.desktop) lock.style.display = "";
@@ -1522,6 +1849,8 @@ async function boot() {
   checkStatus().then(() => {
     loadModels();
     loadLoraStatus();
+    // Again, now that engine names and attributions are known.
+    if (state.engines.length) loadLibrary();
   });
   loadLibrary();
 }

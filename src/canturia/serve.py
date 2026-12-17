@@ -14,7 +14,7 @@ import secrets
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from importlib import resources
 from pathlib import Path
 from typing import Any, Literal
@@ -42,6 +42,7 @@ from canturia.core import (
     ollama_status,
     save_song,
     slugify,
+    song_engine,
     unique_path,
 )
 from canturia.core import lyrics as write_lyrics_only
@@ -53,6 +54,7 @@ from canturia.library import (
     reveal_folder,
 )
 from canturia.lyricists.base import LyricResult
+from canturia.lyrics_text import LYRICS_LENGTHS
 from canturia.providers import AceStepError, SongResult
 
 SESSION_COOKIE = "canturia_session"
@@ -67,6 +69,9 @@ MEDIA_TYPES = {
     ".m4a": "audio/mp4",
 }
 
+#: The keys of ``LYRICS_LENGTHS``.
+LengthName = Literal["short", "medium", "long"]
+
 
 @dataclass
 class Song:
@@ -80,6 +85,8 @@ class Song:
         return {
             "id": self.id,
             "mode": self.generation.mode,
+            "engine": song_engine(self.generation, self.song),
+            "attribution": self.generation.attribution,
             "genre": self.generation.genre,
             "style": self.generation.style,
             "duration": self.generation.duration,
@@ -116,7 +123,10 @@ class GeneratePayload(BaseModel):
     text: str = Field(min_length=1)
     genre: str = Field(default="folk", min_length=1)
     style: str | None = None
-    duration: float = Field(default=30, ge=10, le=600)
+    #: Left out when the engine chooses its own length.
+    duration: float | None = Field(default=None, ge=10, le=600)
+    #: How much the lyricist writes for such an engine (topic mode).
+    lyrics_length: LengthName | None = None
     lyricist: str | None = None
     instrumental: bool = False
     vocal_language: str | None = None
@@ -124,6 +134,7 @@ class GeneratePayload(BaseModel):
     key_scale: str | None = None
     time_signature: str | None = None
     seed: int | None = None
+    engine: str | None = None
     model: str | None = None
     inference_steps: int | None = Field(default=None, ge=1, le=200)
     guidance_scale: float | None = Field(default=None, ge=0, le=50)
@@ -133,7 +144,8 @@ class LyricsPayload(BaseModel):
     topic: str = Field(min_length=1)
     genre: str = Field(default="folk", min_length=1)
     style: str | None = None
-    duration: float = Field(default=30, ge=10, le=600)
+    duration: float | None = Field(default=None, ge=10, le=600)
+    lyrics_length: LengthName | None = None
     lyricist: str | None = None
     vocal_language: str | None = None
 
@@ -421,6 +433,7 @@ def create_app(
                 genre=payload.genre,
                 style=payload.style,
                 duration=payload.duration,
+                lyrics_length=payload.lyrics_length,
                 lyricist=payload.lyricist,
                 instrumental=payload.instrumental,
                 vocal_language=payload.vocal_language,
@@ -428,6 +441,7 @@ def create_app(
                 key_scale=payload.key_scale,
                 time_signature=payload.time_signature,
                 seed=payload.seed,
+                engine=payload.engine,
                 model=payload.model,
                 inference_steps=payload.inference_steps,
                 guidance_scale=payload.guidance_scale,
@@ -487,9 +501,10 @@ def create_app(
                 settings,
                 genre=payload.genre,
                 style=payload.style,
-                duration=payload.duration,
+                duration=payload.duration or settings.get("duration") or 30,
                 lyricist=payload.lyricist,
                 language=payload.vocal_language,
+                length=payload.lyrics_length,
                 on_progress=lambda message: set_progress(job_id, message),
             )
             with lock:
@@ -587,6 +602,10 @@ def create_app(
             "auth": bool(app_password),
             "genres": genre_options(),
             "durations": [30, 45, 60],
+            "lyrics_lengths": [
+                {"key": key, "label": item.label, "seconds": item.seconds}
+                for key, item in LYRICS_LENGTHS.items()
+            ],
             "genre": settings.get("genre") or "folk",
             "style": settings.get("style") or "",
             "duration": settings.get("duration") or 30,
@@ -594,6 +613,7 @@ def create_app(
             "thinking": bool(settings.get("thinking", True)),
             "default_mode": "topic",
             "desktop": desktop,
+            "engine": settings["engine"],
             "lyricist": settings.get("lyricist") or "ollama",
             "ollama_model": (settings.get("ollama") or {}).get("model"),
             "vocal_languages": [
@@ -654,6 +674,24 @@ def create_app(
             except (AttributeError, TypeError, ValueError):
                 pass
             return {"models": client.models()}
+        except (AceStepError, ValueError) as e:
+            raise HTTPException(status_code=502, detail=str(e)) from e
+
+    @app.get("/api/engines", dependencies=[Depends(require_auth)])
+    def api_engines() -> dict[str, Any]:
+        """Song engines on the server; empty for a bare ACE-Step server."""
+        try:
+            client = make_client()
+            try:
+                client.request_timeout = min(
+                    float(getattr(client, "request_timeout", 8)), 8.0
+                )
+            except (AttributeError, TypeError, ValueError):
+                pass
+            return {
+                "default": settings["engine"],
+                "engines": [asdict(engine) for engine in client.engines()],
+            }
         except (AceStepError, ValueError) as e:
             raise HTTPException(status_code=502, detail=str(e)) from e
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from dataclasses import dataclass
 
 from canturia.languages import language_name
 
@@ -13,6 +14,40 @@ SYSTEM_PROMPT = (
     "Return only the lyrics: no title, explanation, notes, plans, "
     "or code fences."
 )
+
+
+@dataclass(frozen=True)
+class LyricsLength:
+    """How much to write for an engine whose songs end when the lyrics do."""
+
+    label: str
+    #: Roughly how long the song comes out; shown to people, never sent.
+    seconds: int
+    #: Section tags in order, each with its number of lines.
+    sections: tuple[tuple[str, int], ...]
+
+    @property
+    def lines(self) -> int:
+        return sum(count for _, count in self.sections)
+
+
+#: Sized from real YuE2 songs: 4 lines ran 39 s and 24 lines ran 211 s, so a line
+#: takes about 8.6 s once the instrumental breaks are counted.
+LYRICS_LENGTHS: dict[str, LyricsLength] = {
+    "short": LyricsLength("Short", 30, (("Verse", 2), ("Chorus", 2))),
+    "medium": LyricsLength("Medium", 60, (("Verse", 4), ("Chorus", 2))),
+    "long": LyricsLength(
+        "Long",
+        120,
+        (
+            ("Verse", 4),
+            ("Chorus", 2),
+            ("Verse", 4),
+            ("Bridge", 2),
+            ("Chorus", 2),
+        ),
+    ),
+}
 
 _TAG_RE = re.compile(
     r"^\s*\[(Verse|Chorus|Bridge|Intro|Outro|Pre-Chorus)", re.IGNORECASE
@@ -26,12 +61,32 @@ def build_user_prompt(
     style: str | None,
     duration: float,
     language: str = "en",
+    length: str | None = None,
 ) -> str:
+    """Ask for lyrics to fill ``duration``, or a ``LYRICS_LENGTHS`` outline.
+
+    The outline counts lines and sections, with no seconds in it: language
+    models judge seconds poorly.
+    """
     subject = (topic or "").strip()
     language_text = language_name(language)
     line_target = max(4, min(16, round(float(duration) / 5)))
     style_text = (style or "").strip()
     style_line = f"\nStyle details: {style_text}." if style_text else ""
+    if length is not None:
+        target = LYRICS_LENGTHS[length]
+        outline = ", ".join(
+            f"[{tag}] {count} lines" for tag, count in target.sections
+        )
+        return (
+            f"Write original {genre} song lyrics in {language_text} about: "
+            f"{subject}\n"
+            f"Write exactly {target.lines} lyric lines in "
+            f"{len(target.sections)} sections, in this order: {outline}."
+            f"{style_line}\n"
+            "Write every section out in full, repeated choruses too. "
+            "Do not reuse existing songs. Return only the lyrics."
+        )
     return (
         f"Write original {genre} song lyrics in {language_text} about: "
         f"{subject}\n"

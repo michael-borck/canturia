@@ -32,6 +32,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "api_key": None,
     "username": None,
     "password": None,
+    "engine": "acestep",
     "model": None,
     "timeout": 900,
     "request_timeout": 60,
@@ -76,6 +77,7 @@ _ENV_OVERRIDES: dict[str, str] = {
     "api_key": "CANTURIA_API_KEY",
     "username": "CANTURIA_USERNAME",
     "password": "CANTURIA_PASSWORD",
+    "engine": "CANTURIA_ENGINE",
     "model": "CANTURIA_MODEL",
     "timeout": "CANTURIA_TIMEOUT",
     "poll_interval": "CANTURIA_POLL_INTERVAL",
@@ -259,6 +261,7 @@ def resolve_settings(config: dict[str, Any]) -> dict[str, Any]:
     settings["thinking"] = _as_bool(
         settings.get("thinking"), "thinking", True
     )
+    settings["engine"] = str(settings.get("engine") or "").strip() or "acestep"
     settings["vocal_language"] = str(settings.get("vocal_language") or "en")
     settings["lyricist"] = str(settings.get("lyricist") or "ollama")
     if not isinstance(settings.get("lyricists"), dict):
@@ -388,17 +391,22 @@ EXAMPLE_CONFIG = """\
 #
 # Secrets: reference environment variables as ${VAR} — no plaintext keys.
 
-# The ACE-Step API. This is the LAN address used during setup; change it when
-# the service moves behind a proxy.
-base_url: http://192.168.20.120:8002
+# Batuta, the song gateway. Your own ACE-Step server works too: it speaks the
+# same API with one engine.
+base_url: https://music.locopuente.org
 
-# Auth (pick one). ACE-Step accepts a Bearer token; a reverse proxy can use
-# HTTP Basic instead. Both are optional while the service is LAN-only.
-# api_key: "${ACESTEP_API_KEY}"       # Authorization: Bearer ...
+# The song engine: acestep | yue2 | heartmula | stable-audio | stable-audio-fast.
+# Anything but acestep needs a gateway that offers it.
+engine: acestep
+
+# Auth (pick one). The gateway needs a Bearer token; a reverse proxy can use
+# HTTP Basic instead. Both are optional for a server on your own network.
+api_key: "${SONG_TOKEN}"              # Authorization: Bearer ...
 # username: admin                     # Authorization: Basic ...
 # password: "${ACESTEP_PASSWORD}"
 
 # Longer than a normal request: the first cold generation may download weights.
+# Engines other than acestep are slower and always get at least 3600.
 timeout: 900
 poll_interval: 2
 

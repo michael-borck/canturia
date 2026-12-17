@@ -11,6 +11,7 @@ from typing import Any
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.pretty import Pretty
 from rich.table import Table
 from typer.core import TyperGroup
@@ -39,7 +40,8 @@ from canturia.lyricists import LyricistError
 from canturia.providers import AceStepError, OllamaError
 
 console = Console()
-err_console = Console(stderr=True, style="bold red")
+# Server errors are shown as they are, so square brackets are not markup here.
+err_console = Console(stderr=True, style="bold red", markup=False)
 
 
 class DefaultCommandGroup(TyperGroup):
@@ -156,6 +158,7 @@ def _run_generate(
     key_scale: str | None = None,
     time_signature: str | None = None,
     seed: int | None = None,
+    engine: str | None = None,
     model: str | None = None,
     steps: int | None = None,
     guidance: float | None = None,
@@ -170,7 +173,7 @@ def _run_generate(
     )
     settings = resolve_settings(cfg)
 
-    with console.status("Submitting to ACE-Step…", spinner="dots") as status:
+    with console.status("Submitting…", spinner="dots") as status:
         generation = generate(
             mode,
             text,
@@ -185,10 +188,14 @@ def _run_generate(
             key_scale=key_scale,
             time_signature=time_signature,
             seed=seed,
+            engine=engine,
+            timeout=timeout,
             model=model,
             inference_steps=steps,
             guidance_scale=guidance,
-            on_progress=lambda message: status.update(f"Generating… {message}"),
+            on_progress=lambda message: status.update(
+                f"Generating… {escape(message)}"
+            ),
         )
 
     for warning in generation.lyrics_warnings:
@@ -197,6 +204,8 @@ def _run_generate(
         path, sidecar = save_song(generation, song, out)
         console.print(f"Saved: [bold green]{path}[/bold green]")
         console.print(f"  metadata: [dim]{sidecar}[/dim]")
+    if generation.attribution:
+        console.print(generation.attribution, markup=False)
 
 
 def generate_cmd(
@@ -260,8 +269,16 @@ def generate_cmd(
         None, "--seed", help="Seed for reproducibility (optional).",
         show_default=False,
     ),
+    engine: str | None = typer.Option(
+        None,
+        "--engine",
+        "-e",
+        help="Song engine: acestep, or another one a Batuta gateway offers, "
+        "e.g. yue2, heartmula, stable-audio (default: config).",
+        show_default=False,
+    ),
     model: str | None = typer.Option(
-        None, "--model", "-m", help="DiT model name (optional).",
+        None, "--model", "-m", help="ACE-Step DiT model name (optional).",
         show_default=False,
     ),
     steps: int | None = typer.Option(
@@ -350,6 +367,7 @@ def generate_cmd(
             key_scale=key_scale,
             time_signature=time_signature,
             seed=seed,
+            engine=engine,
             model=model,
             steps=steps,
             guidance=guidance,
@@ -391,6 +409,14 @@ def describe(
         min=DURATION_MIN,
         max=DURATION_MAX,
         help=f"Length in seconds ({int(DURATION_MIN)}–{int(DURATION_MAX)}).",
+        show_default=False,
+    ),
+    engine: str | None = typer.Option(
+        None,
+        "--engine",
+        "-e",
+        help="Song engine: acestep, or another one a Batuta gateway offers, "
+        "e.g. yue2, heartmula, stable-audio (default: config).",
         show_default=False,
     ),
     out: str | None = typer.Option(
@@ -443,6 +469,7 @@ def describe(
             genre=genre,
             style=style,
             duration=duration,
+            engine=engine,
             out=out,
             config=config,
             base_url=base_url,
@@ -516,8 +543,16 @@ def topic(
         None, "--seed", help="Seed for reproducibility (optional).",
         show_default=False,
     ),
+    engine: str | None = typer.Option(
+        None,
+        "--engine",
+        "-e",
+        help="Song engine: acestep, or another one a Batuta gateway offers, "
+        "e.g. yue2, heartmula, stable-audio (default: config).",
+        show_default=False,
+    ),
     model: str | None = typer.Option(
-        None, "--model", "-m", help="DiT model name (optional).",
+        None, "--model", "-m", help="ACE-Step DiT model name (optional).",
         show_default=False,
     ),
     steps: int | None = typer.Option(
@@ -586,6 +621,7 @@ def topic(
             key_scale=key_scale,
             time_signature=time_signature,
             seed=seed,
+            engine=engine,
             model=model,
             steps=steps,
             guidance=guidance,

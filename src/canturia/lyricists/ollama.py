@@ -41,6 +41,7 @@ class OllamaLyricist:
                 style=request.style,
                 duration=request.duration,
                 language=request.language,
+                length=request.length,
             )
         except OllamaError as e:
             raise LyricistError(str(e)) from e

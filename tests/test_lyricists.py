@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -12,7 +13,11 @@ from canturia.lyricists import (
     OpenAICompatibleLyricist,
     build_lyricist,
 )
-from canturia.lyrics_text import repetition_warnings
+from canturia.lyrics_text import (
+    LYRICS_LENGTHS,
+    build_user_prompt,
+    repetition_warnings,
+)
 
 
 class FakeResponse:
@@ -107,6 +112,35 @@ def test_openai_compatible_reports_errors() -> None:
     )
     with pytest.raises(LyricistError, match="bad key"):
         lyricist.write(request())
+
+
+def test_lyrics_length_asks_for_lines_not_seconds() -> None:
+    counts = []
+    for key, target in LYRICS_LENGTHS.items():
+        prompt = build_user_prompt(
+            "rain", genre="folk", style="warm", duration=30, length=key
+        )
+        assert f"exactly {target.lines} lyric lines" in prompt
+        assert f"in {len(target.sections)} sections" in prompt
+        assert "Style details: warm." in prompt
+        assert "second" not in prompt
+        counts.append(target.lines)
+    assert counts == [4, 6, 14]
+    assert "about 30 seconds" in build_user_prompt(
+        "rain", genre="folk", style=None, duration=30
+    )
+
+
+def test_openai_compatible_passes_lyrics_length() -> None:
+    reply = {"choices": [{"message": {"content": "[Verse]\nRain"}}]}
+    session = FakeSession([FakeResponse(payload=reply)])
+    lyricist = OpenAICompatibleLyricist(
+        {"base_url": "http://lyrics/v1", "model": "m"},
+        session=session,  # type: ignore[arg-type]
+    )
+    lyricist.write(replace(request(), length="long"))
+    body = session.calls[0][2]["json"]
+    assert "exactly 14 lyric lines" in body["messages"][1]["content"]
 
 
 def test_repetition_warnings() -> None:

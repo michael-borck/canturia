@@ -122,6 +122,7 @@ class OpenAICompatibleLyricist:
                         style=request.style,
                         duration=request.duration,
                         language=request.language,
+                        length=request.length,
                     ),
                 },
             ],

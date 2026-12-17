@@ -59,6 +59,8 @@ A single page:
   button for the raw ACE-Step path.
 - A **lyricist selector**: Ollama, OpenAI-compatible (BYOK), or ACE-Step LM
   (experimental), with availability and model shown.
+- An **engine selector** with notes and licence, shown only when the server is a
+  song gateway that lists engines.
 - **Preview lyrics**: write the words first, edit them, then **Sing these
   lyrics** with an exact duration. This is the comparison workflow.
 - **Options** is explicitly "tweaks to the genre"; its request summary shows
@@ -206,6 +208,48 @@ GET /v1/audio?path=%2Fapp%2Foutputs%2F...
 The `path` query parameter must be URL-encoded; pass the decoded server path
 through the HTTP client's params and let it encode. The response is audio bytes.
 
+### Song engines (Batuta gateway)
+
+Batuta speaks the same API and adds engines, chosen with `model` on
+`/release_task`: `acestep` (or omitted), `yue2`, `heartmula`, `stable-audio`,
+`stable-audio-fast`. Every other route passes through to ACE-Step.
+
+`GET /v1/models` lists them. Entries with `"owned_by": "batuta"` are engines; the
+others are ACE-Step's DiT models. No engines means a bare ACE-Step server: the
+UI hides the engine menu.
+
+| Capability `false` | Effect |
+|---|---|
+| `sample_query` | Surprise me is hidden |
+| `duration` | Length is hidden and `audio_duration` is left out, because HeartMuLa treats it as a cut-off; an explicit `-t` is still sent. In topic mode the web UI shows Lyrics length instead (below); the CLI's lyricist writes for `--duration` or the configured one |
+| `instrumental` | The Instrumental option is disabled |
+| `lyrics` | Write lyrics, the lyricist and Preview are unavailable; the topic describes the music and `[Instrumental]` is sent. BPM, key and time signature go into the prompt, because these engines ignore the fields |
+| `seed` | The seed field is disabled |
+| `thinking` | `thinking` is left out of the request |
+
+- Lyrics length (topic mode, `lyrics` true and `duration` false) sends
+  `lyrics_length`: `short`, `medium` or `long`. It gives the lyricist an outline
+  of 4, 6 or 14 lines in 2, 2 or 5 sections instead of seconds (YuE2 sings a
+  line in about 8.6 s, breaks included), and never adds
+  `audio_duration`. The choice nearest the configured `duration` is preselected.
+  The ACE-Step lyricist ignores it, and the page says so.
+- The page shows a rough wait for `yue2` and `heartmula`, scaled from one test
+  song each (39 s in 57 s, and 30 s in 245 s).
+- `max_duration`, when present, caps the Length control.
+- `attribution`, when not empty, is shown by the engine menu, on every track the
+  engine made, and by the CLI. The engine id (`metas.engine` when the server
+  gives it) and the attribution are saved in the sidecar.
+- Ticking Instrumental suggests `stable-audio-fast` for drafts and
+  `stable-audio` for finals when the gateway has them.
+- For `acestep` the `model` field is omitted (or carries a DiT name), because a
+  bare server would read an engine name as a DiT model.
+- Any other engine is looked up in `/v1/models` first. An unknown one is an
+  error, never a silent fallback to ACE-Step.
+- Unsupported requests return HTTP 400; the envelope's `error` is shown as-is.
+- `progress_text` is shown while polling.
+- Engines other than `acestep` get a timeout of at least 3600 s. An explicit
+  `--timeout` wins.
+
 ### Auth
 
 `/release_task` and `/query_result` accept an `ai_token` body field or
@@ -234,11 +278,12 @@ Layered, later wins:
 4. CLI flags / environment.
 
 ```yaml
-base_url: http://192.168.20.120:8002
-api_key: "${ACESTEP_API_KEY}"        # optional Bearer
+base_url: https://music.locopuente.org
+api_key: "${SONG_TOKEN}"             # optional Bearer
 username: admin                      # optional Basic
 password: "${ACESTEP_PASSWORD}"
-timeout: 900
+engine: acestep           # any other engine needs a gateway
+timeout: 900              # at least 3600 for engines other than acestep
 request_timeout: 60
 poll_interval: 2
 genre: folk
@@ -265,7 +310,7 @@ serve:
 ```
 
 Environment overrides: `CANTURIA_BASE_URL`, `CANTURIA_API_KEY`,
-`CANTURIA_USERNAME`, `CANTURIA_PASSWORD`, `CANTURIA_MODEL`,
+`CANTURIA_USERNAME`, `CANTURIA_PASSWORD`, `CANTURIA_ENGINE`, `CANTURIA_MODEL`,
 `CANTURIA_TIMEOUT`, `CANTURIA_POLL_INTERVAL`, `CANTURIA_GENRE`,
 `CANTURIA_DURATION`, `CANTURIA_VOCAL_LANGUAGE`, `CANTURIA_THINKING`,
 `CANTURIA_LYRICIST`, `CANTURIA_OLLAMA_URL`, `CANTURIA_OLLAMA_MODEL`,
@@ -343,7 +388,7 @@ screen stays simple:
 - `vocal_language`
 - `bpm`, `key_scale`, `time_signature`
 - `inference_steps`, `guidance_scale`, `seed`
-- `model` (DiT variant)
+- `model` (ACE-Step DiT variant; not with another engine)
 - LoRA load/toggle/scale/status (server-side)
 
 CLI flags mirror the request controls, and `canturia lora` manages adapters.

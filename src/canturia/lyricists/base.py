@@ -18,6 +18,8 @@ class LyricRequest:
     style: str
     duration: float
     language: str = "en"
+    #: A ``LYRICS_LENGTHS`` key; used instead of ``duration`` when set.
+    length: str | None = None
 
 
 @dataclass
